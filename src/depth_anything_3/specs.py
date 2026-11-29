@@ -43,3 +43,31 @@ class Prediction:
     gaussians: Gaussians | None = None  # 3D gaussians
     aux: dict[str, Any] = None  #
     scale_factor: Optional[float] = None  # metric scale
+
+    def workspace_weights(
+        self,
+        *,
+        metric_depth_m: np.ndarray | None = None,
+        distance_m: float = 1.5,
+        transition_m: float = 0.5,
+        far_weight: float = 0.1,
+    ) -> np.ndarray:
+        """Return grasp-planning weights from calibrated optical-axis depth in meters.
+
+        The transition is centered on distance_m. Supply metric_depth_m when the
+        prediction's depth is relative and a calibrated estimate is available.
+        """
+        if metric_depth_m is None:
+            if not self.is_metric:
+                raise ValueError("Workspace weights require calibrated depth in meters")
+            metric_depth_m = self.depth
+        if (not np.isfinite(distance_m) or not np.isfinite(transition_m)
+                or not 0 < transition_m < 2 * distance_m or not 0 <= far_weight <= 1):
+            raise ValueError("Invalid workspace distance, transition, or far weight")
+        depth = np.asarray(metric_depth_m, dtype=np.float32)
+        if depth.shape != self.depth.shape:
+            raise ValueError("Metric depth must match the prediction grid")
+        valid = np.isfinite(depth) & (depth > 0)
+        near = distance_m - 0.5 * transition_m
+        fade = np.clip((depth - near) / transition_m, 0, 1)
+        return np.where(valid, 1 - (1 - far_weight) * fade, 0)

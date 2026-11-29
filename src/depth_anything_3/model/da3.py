@@ -106,6 +106,8 @@ class DepthAnything3Net(nn.Module):
         infer_gs: bool = False,
         use_ray_pose: bool = False,
         ref_view_strategy: str = "saddle_balanced",
+        *,
+        return_raw_predictions: bool = False,
     ) -> Dict[str, torch.Tensor]:
         """
         Forward pass through the network.
@@ -118,6 +120,8 @@ class DepthAnything3Net(nn.Module):
             infer_gs: Enable Gaussian Splatting branch
             use_ray_pose: Use ray-based pose estimation
             ref_view_strategy: Strategy for selecting reference view
+            return_raw_predictions: Return depth head outputs for supervision before inference
+                postprocessing. DualDPT models include ray and ray confidence.
 
         Returns:
             Dictionary containing predictions and auxiliary features
@@ -138,6 +142,8 @@ class DepthAnything3Net(nn.Module):
         # Process features through depth head
         with torch.autocast(device_type=x.device.type, enabled=False):
             output = self._process_depth_head(feats, H, W)
+            if return_raw_predictions:
+                return output
             if use_ray_pose:
                 output = self._process_ray_pose_estimation(output, H, W)
             else:
